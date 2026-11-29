@@ -1,6 +1,6 @@
 // Public catalogue, guest checkout, customer signup, subscriptions, auth guards.
 const {
-  prisma, createReporter, get, post, json, otpLogin, cleanupTestUsers, findServiceableZone,
+  prisma, createReporter, get, post, json, customerLogin, cleanupTestUsers, findServiceableZone,
 } = require('./helpers');
 
 const GUEST = '03699222001';
@@ -69,7 +69,7 @@ async function run() {
   check('invalid zone rejected', badZone.success === false, badZone.message);
 
   // ── Signup adopts prior guest orders placed on the same phone ──
-  const customer = await otpLogin(GUEST);
+  const customer = await customerLogin(GUEST);
   check('customer OTP signup', customer.success === true, `role ${customer.user?.role}`);
   check('  session carries vendorStatus/kycStatus', 'vendorStatus' in (customer.user || {}),
     'portal guards read these off the persisted store');

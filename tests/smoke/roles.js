@@ -2,7 +2,7 @@
 // and the role guards protecting each portal.
 const {
   prisma, createReporter, get, post, patch, json,
-  otpLogin, adminLogin, findUncontestedZone, cleanupTestUsers,
+  customerLogin, adminLogin, findUncontestedZone, cleanupTestUsers,
 } = require('./helpers');
 
 const VENDOR = '03699333001';
@@ -10,17 +10,15 @@ const RIDER = '03699333002';
 const CUSTOMER = '03699333003';
 const PHONES = [VENDOR, RIDER, CUSTOMER];
 
-// Asserts the approval gate blocks this account on BOTH login paths. OTP login
-// used to skip the gate entirely, letting a suspended vendor in by switching
-// tabs — keep both sides covered so that can't regress.
+// Asserts the approval gate blocks this account at password login, and that
+// the retired OTP path can't be used to sidestep it (it used to skip the gate
+// entirely; it now answers 410 for everyone).
 async function checkBlockedOnBothPaths(check, label, phone, password) {
   const viaPassword = await post('/auth/login', { phone, password });
   check(`${label} blocked (password login)`, viaPassword.status === 403, `HTTP ${viaPassword.status}`);
 
-  await post('/auth/otp/send', { phone, purpose: 'login' });
-  const otp = await prisma.otp.findFirst({ where: { phone, consumedAt: null }, orderBy: { createdAt: 'desc' } });
-  const viaOtp = await post('/auth/otp/verify', { phone, code: otp.code, purpose: 'login' });
-  check(`${label} blocked (OTP login)`, viaOtp.status === 403, `HTTP ${viaOtp.status}`);
+  const viaOtp = await post('/auth/otp/verify', { phone, code: '000000', purpose: 'login' });
+  check(`${label} blocked (OTP login retired)`, viaOtp.status === 410, `HTTP ${viaOtp.status}`);
 }
 
 async function run() {
@@ -70,7 +68,7 @@ async function run() {
   check('rider dashboard', (await json(await get('/riders/dashboard', riderToken))).success !== false);
 
   // ── Order lifecycle: placed → offered → accepted → delivered ──
-  const customer = await otpLogin(CUSTOMER);
+  const customer = await customerLogin(CUSTOMER);
   const order = await json(await post('/orders', {
     items: [{ productId: product.id, quantity: product.minQuantity }],
     zoneId: zone.id, deliveryAddress: 'Role Test Address', paymentMethod: 'COD',

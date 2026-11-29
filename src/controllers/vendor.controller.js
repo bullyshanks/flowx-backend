@@ -102,6 +102,9 @@ exports.listVendors = async (req, res, next) => {
         approvedAt: true, createdAt: true,
         zone: { select: { id: true, name: true } },
         _count: { select: { assignedOrders: true } },
+        // Opt-out rows: products this vendor does NOT supply (or has marked
+        // out of stock). Everything else in the active catalog, they supply.
+        vendorProducts: { where: { inStock: false }, select: { productId: true } },
       },
     });
 
