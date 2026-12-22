@@ -15,11 +15,14 @@ router.post('/register/rider', ctrl.registerRider);
 // KYC submission (shared by vendor and rider, own account)
 router.post('/kyc', requireAuth, requireRole('VENDOR', 'RIDER'), ctrl.submitKyc);
 
-// OTP flow
-router.post('/otp/send', ctrl.sendOtp);
-router.post('/otp/verify', ctrl.verifyOtp);
+// OTP login was removed (no SMS gateway; client decided against OTP/SMS).
+// 410 rather than 404 so an old cached frontend gets a clear message.
+const otpGone = (req, res) =>
+  res.status(410).json({ success: false, message: 'OTP sign-in is no longer available. Please sign in with your phone and password.' });
+router.post('/otp/send', otpGone);
+router.post('/otp/verify', otpGone);
 
-// Password login (vendors & admins)
+// Password login — every role
 router.post('/login', ctrl.login);
 
 // Current user

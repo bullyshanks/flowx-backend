@@ -8,5 +8,6 @@ router.use(requireAuth, requireRole('ADMIN'));
 router.get('/dashboard', ctrl.dashboard);
 router.get('/orders/by-status', ctrl.ordersByStatus);
 router.get('/orders/top-zones', ctrl.topZones);
+router.post('/users/reset-password', ctrl.resetUserPassword);
 
 module.exports = router;

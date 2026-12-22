@@ -7,7 +7,7 @@
 // everyone until an admin happened to look.
 const {
   prisma, createReporter, get, post, json,
-  otpLogin, adminLogin, findUncontestedZone, cleanupTestUsers,
+  customerLogin, adminLogin, findUncontestedZone, cleanupTestUsers,
 } = require('./helpers');
 
 const VENDOR = '03699555001';
@@ -39,7 +39,7 @@ async function run() {
   await post(`/vendors/${vendorUser.id}/approve`, {}, admin.token);
   await prisma.user.update({ where: { phone: VENDOR }, data: { kycStatus: 'APPROVED' } });
 
-  const customer = await otpLogin(CUSTOMER);
+  const customer = await customerLogin(CUSTOMER);
   const placed = await json(await post('/orders', {
     items: [{ productId: product.id, quantity: product.minQuantity }],
     zoneId: zone.id, deliveryAddress: 'Sweep Test Address', paymentMethod: 'COD',

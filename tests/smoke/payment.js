@@ -6,7 +6,7 @@
 // credentials injected, because with no credentials configured the providers
 // run in simulation and never sign anything.
 const {
-  prisma, createReporter, get, post, json, otpLogin, cleanupTestUsers, findServiceableZone, BASE,
+  prisma, createReporter, get, post, json, customerLogin, cleanupTestUsers, findServiceableZone, BASE,
 } = require('./helpers');
 
 const CUSTOMER = '03699666001';
@@ -37,7 +37,7 @@ async function run() {
   await cleanupTestUsers(PHONES);
 
   const paymentService = require('../../src/services/payment.service');
-  const customer = await otpLogin(CUSTOMER);
+  const customer = await customerLogin(CUSTOMER);
   // Order creation refuses zones with no vendor coverage.
   const zone = await findServiceableZone();
   const product = (await json(await get('/products'))).products.find((p) => p.minQuantity === 1);
@@ -62,7 +62,7 @@ async function run() {
     (await prisma.order.findUnique({ where: { id: order.order.id } })).paymentStatus === 'PENDING');
 
   // ── Another customer must not be able to pay, or even inspect, this order ──
-  const other = await otpLogin(OTHER);
+  const other = await customerLogin(OTHER);
   const stolen = await post('/payments/initiate', { orderId: order.order.id }, other.token);
   check('another customer cannot initiate payment', stolen.status === 403, `HTTP ${stolen.status}`);
   const peeked = await get(`/payments/status/${order.order.orderNumber}`, other.token);

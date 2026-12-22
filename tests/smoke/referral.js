@@ -2,7 +2,7 @@
 // delivery-gated bonus, wallet spend, and the concurrency guard on all of it.
 const {
   prisma, createReporter, get, post, patch, json,
-  otpLogin, adminLogin, findServiceableZone, cleanupTestUsers,
+  customerLogin, adminLogin, findServiceableZone, cleanupTestUsers,
 } = require('./helpers');
 
 const REFERRER = '03699444001';
@@ -36,20 +36,20 @@ async function run() {
   });
 
   // ── Every customer gets a code ──
-  const referrer = await otpLogin(REFERRER);
+  const referrer = await customerLogin(REFERRER);
   const info = await json(await get('/customer/referral', referrer.token));
   check('referrer issued a code', /^FLW[A-Z0-9]{6}$/.test(info.referralCode || ''), info.referralCode);
   check('  wallet starts empty', Number(info.walletBalance) === 0, String(info.walletBalance));
   check('  referralsCount starts at 0', info.referralsCount === 0, String(info.referralsCount));
 
   // ── A bad code must never block signup — referrals are best-effort ──
-  const bogus = await otpLogin(BOGUS, 'FLWNOPE1');
+  const bogus = await customerLogin(BOGUS, 'FLWNOPE1');
   const bogusUser = await prisma.user.findUnique({ where: { phone: BOGUS } });
   check('invalid code ignored, signup still succeeds',
     bogus.success === true && bogusUser.referredById === null);
 
   // ── Referred signup links the referral as PENDING ──
-  const referee = await otpLogin(REFEREE, info.referralCode);
+  const referee = await customerLogin(REFEREE, info.referralCode);
   check('referred signup succeeds', referee.success === true, `role ${referee.user?.role}`);
   const refereeUser = await prisma.user.findUnique({ where: { phone: REFEREE } });
   const referrerUser = await prisma.user.findUnique({ where: { phone: REFERRER } });
@@ -101,7 +101,7 @@ async function run() {
   // ── Concurrency: a double-submit must not claim the discount twice.
   // Referral.discountUsed is claimed via compare-and-swap inside the same
   // transaction that creates the order, so exactly one racer can win.
-  const racer = await otpLogin(RACER, info.referralCode);
+  const racer = await customerLogin(RACER, info.referralCode);
   const [a, b] = await Promise.all([
     json(await post('/orders', orderBody('Race A'), racer.token)),
     json(await post('/orders', orderBody('Race B'), racer.token)),
@@ -193,7 +193,7 @@ async function run() {
     await prisma.user.update({ where: { phone: V_REFERRER }, data: { isOpen: false } });
 
     // The referred vendor delivers their first order.
-    const vcustomer = await otpLogin(V_CUSTOMER);
+    const vcustomer = await customerLogin(V_CUSTOMER);
     const vorder = await json(await post('/orders', {
       items: [{ productId: vproduct.id, quantity: vproduct.minQuantity }],
       zoneId: vzone.id, deliveryAddress: 'Vendor Referral Test', paymentMethod: 'COD',
@@ -230,7 +230,7 @@ async function run() {
       Object.keys(after.referrals?.[0] || {}).join(','));
 
     // A vendor must not be able to hand out customer discount codes.
-    const selfCust = await otpLogin(V_CUSTOMER2, vr.referralCode);
+    const selfCust = await customerLogin(V_CUSTOMER2, vr.referralCode);
     const custLink = await prisma.referral.findUnique({
       where: { refereeId: (await prisma.user.findUnique({ where: { phone: V_CUSTOMER2 } })).id },
     });

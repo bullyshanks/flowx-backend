@@ -15,7 +15,7 @@ src/
   controllers/   Route handlers / business logic
   middleware/    auth.js (JWT + role guards), errorHandler.js
   services/      sms.service.js (dev mode logs OTP to console — no real SMS gateway configured yet)
-  utils/         jwt.js, generators.js (order numbers, OTP codes)
+  utils/         jwt.js, generators.js (order numbers, referral codes)
   config/        prisma.js (Prisma client singleton)
   app.js         Express app + middleware wiring
   server.js      Entry point
@@ -30,12 +30,13 @@ prisma/
 - **Product** — 5 seeded products: 19L Dispenser (min 3, Rs.330), 19L Refill (min 4, Rs.90), 1.5L Set of 6 (Rs.300), 500ml Set of 12 (Rs.480), 1000L Tank (Rs.1400).
 - **Order** — supports guest checkout (no account) or authed customer. Has `status` enum (PENDING→CONFIRMED→ASSIGNED→OUT_FOR_DELIVERY→DELIVERED/CANCELLED), zone-based vendor assignment, `OrderStatusLog` for audit trail, `discountAmount` for referral/wallet discounts.
 - **Subscription** — recurring orders (DAILY/WEEKLY/MONTHLY frequency).
-- **Otp** — phone OTP records with expiry and an `attempts` counter (enforced — see Auth below).
+- **Otp** — unused since OTP sign-in was removed (2026-11). Table kept to avoid a migration.
 - **Referral** — referrer/referee link with a Rs.50 referee discount + referrer wallet bonus, credited once the referee's first order is delivered.
 - **PushSubscription** — Web Push (VAPID) subscriptions, one per browser/device.
 
 ## Key Business Rules
 - Vendors only see/accept orders in their own `zoneId` (enforced in order controller, not just UI).
+- Vendor signup takes `productIds` (at least one active product). They're stored as opt-out `VendorProduct` rows: every active product NOT ticked gets `inStock:false`, which is what `findNextVendor` already skips on. Omitting `productIds` means the vendor supplies everything. `GET /api/vendors` returns those rows as `vendorProducts`.
 - Vendor/rider must be `APPROVED` by admin before they can log in or accept orders.
 - Admin can manually assign any vendor to any order.
 - Guest orders allowed (no login required) — customerId is nullable, guestName/guestPhone used instead.
@@ -44,8 +45,10 @@ prisma/
 - `requireAuth` — verifies JWT, attaches `req.user`, and rejects if the token's `tokenVersion` claim doesn't match the current DB value (revocation).
 - `requireRole(...roles)` — role guard.
 - `requireApprovedVendor` / `requireApprovedRider` — role + APPROVED status + KYC APPROVED guard.
-- OTP login flow: send OTP → verify OTP → get JWT. Per-phone send throttle (30s cooldown, 5/15min cap) and a 5-attempt cap per code — both enforced server-side, not just rate-limited by IP. **ADMIN accounts cannot log in via OTP at all — password only.**
-- Password login also supported (used mainly for vendors/riders/admin).
+- **No OTP** (client decision, 2026-11; no SMS gateway). `/auth/otp/send` and `/auth/otp/verify` return 410. Everyone uses `POST /api/auth/login` (phone + password).
+- `POST /api/auth/register/customer` needs name + phone + password (min 6) and returns a JWT straight away. A phone that already has an account gets 409. That includes passwordless OTP-era accounts, which must never be claimable by re-registering.
+- `POST /api/admin/users/reset-password {phone}` (ADMIN) sets a random 10-character temporary password for a CUSTOMER/VENDOR/RIDER, bumps `tokenVersion`, and returns it once. It refuses ADMIN accounts.
+- Phones are normalised (spaces/dashes stripped) on register and login. Login falls back to the raw string for older rows stored with dashes.
 - `POST /api/auth/logout-all` — bumps `tokenVersion`, invalidating every previously-issued token for that account.
 
 ## Environment Variables (set on Azure — via Key Vault, see below)
@@ -130,11 +133,11 @@ mv .env.local.bak .env
 - Explicitly captured beyond the request cycle: **startup failures** (the P1001 that took production down) and the **subscription sweep**, which runs on a timer where a swallowed error would otherwise be invisible until a customer complained.
 
 ## Testing
-- `npm run smoke` runs the end-to-end suite (`tests/smoke/`) against a live server + real DB. Start the server with `DISABLE_RATE_LIMIT=true` or the run halts on the tightened auth/OTP rate limits. See `tests/smoke/README.md`.
+- `npm run smoke` runs the end-to-end suite (`tests/smoke/`) against a live server + real DB. Start the server with `DISABLE_RATE_LIMIT=true` or the run halts on the tightened auth rate limits. Needs at least one APPROVED + KYC-APPROVED vendor in the DB, or the order suites abort. Known failures that also happen on `main`: customer `GET /orders/track` (the test doesn't send `phoneLast4`) and two push-pruning checks in dev mode. See `tests/smoke/README.md`.
 
 ## Known Gotchas (already hit these — don't repeat)
 - CORS: `FRONTEND_URL` must be the exact deployed frontend origin (not `*`, which is now refused outright in production) or login/API calls fail with CORS preflight errors.
-- No real SMS gateway configured — OTPs are visible only in the app's log stream during testing.
+- No real SMS gateway configured. Nothing user-facing depends on SMS any more. Vendor/rider signup confirmation is a WhatsApp click-to-chat link.
 - Key Vault secret rotation needs the app setting to be name-based, not version-pinned — see Deployment section above. This has already caused one outage.
 
 ## Live URLs

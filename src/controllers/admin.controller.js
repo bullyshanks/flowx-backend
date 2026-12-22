@@ -120,3 +120,55 @@ exports.topZones = async (req, res, next) => {
     next(err);
   }
 };
+
+// ─────────────────────────────────────────────
+// Admin: set a temporary password for a customer, vendor or rider.
+//
+// With OTP gone there is no self-service way into an account that has no
+// password (every customer the old OTP flow created) or whose owner forgot
+// it. The admin looks the account up by phone, gets a one-time temporary
+// password back, and hands it over (e.g. on WhatsApp). tokenVersion is bumped
+// so any session on the old credentials is cut off.
+//
+// Never for ADMIN accounts: an admin who can reset another admin's password
+// can take that account over. Admin passwords rotate via Key Vault + seed
+// (see CLAUDE.md "Rotating credentials").
+// ─────────────────────────────────────────────
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+
+// No 0/O/1/l/I — it gets read aloud or retyped from a WhatsApp message.
+const TEMP_PASSWORD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+const tempPassword = () =>
+  Array.from({ length: 10 }, () => TEMP_PASSWORD_CHARS[crypto.randomInt(0, TEMP_PASSWORD_CHARS.length)]).join('');
+
+exports.resetUserPassword = async (req, res, next) => {
+  try {
+    const phone = String(req.body.phone || '').replace(/[\s-]/g, '');
+    if (!phone) {
+      return res.status(400).json({ success: false, message: 'Phone is required' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { phone } });
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'No account with that phone number' });
+    }
+    if (user.role === 'ADMIN') {
+      return res.status(403).json({ success: false, message: 'Admin passwords cannot be reset here' });
+    }
+
+    const password = tempPassword();
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { password: await bcrypt.hash(password, 10), tokenVersion: { increment: 1 } },
+    });
+
+    res.json({
+      success: true,
+      user: { id: user.id, name: user.name, role: user.role },
+      tempPassword: password,
+    });
+  } catch (err) {
+    next(err);
+  }
+};

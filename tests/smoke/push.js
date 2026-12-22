@@ -5,7 +5,7 @@
 // send with no subscribers, and pruning endpoints the push service rejects.
 const crypto = require('crypto');
 const {
-  prisma, createReporter, get, post, request, json, otpLogin, cleanupTestUsers,
+  prisma, createReporter, get, post, request, json, customerLogin, cleanupTestUsers,
 } = require('./helpers');
 
 const CUSTOMER = '03699555001';
@@ -30,7 +30,7 @@ async function run() {
   const { check, summary } = createReporter('push');
   await cleanupTestUsers(PHONES);
 
-  const customer = await otpLogin(CUSTOMER);
+  const customer = await customerLogin(CUSTOMER);
   const user = await prisma.user.findUnique({ where: { phone: CUSTOMER } });
 
   // ── Sending with no subscribers must be a silent no-op, never a throw:
