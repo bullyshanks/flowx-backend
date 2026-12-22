@@ -1,7 +1,7 @@
 // Refund lifecycle and the guards that stop money going out that never came in.
 const {
   prisma, createReporter, get, post, patch, json,
-  otpLogin, adminLogin, cleanupTestUsers, findServiceableZone,
+  customerLogin, adminLogin, cleanupTestUsers, findServiceableZone,
 } = require('./helpers');
 
 const CUSTOMER = '03699121001';
@@ -12,7 +12,7 @@ async function run() {
   await cleanupTestUsers(PHONES);
 
   const admin = await adminLogin();
-  const customer = await otpLogin(CUSTOMER);
+  const customer = await customerLogin(CUSTOMER);
   // Order creation refuses zones with no vendor coverage.
   const zone = await findServiceableZone();
   const product = (await json(await get('/products'))).products.find((p) => p.minQuantity === 1);

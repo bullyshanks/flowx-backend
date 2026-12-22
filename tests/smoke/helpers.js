@@ -55,18 +55,16 @@ const post = (path, body, token) => request('POST', path, body, token);
 const patch = (path, body, token) => request('PATCH', path, body, token);
 const json = async (res) => res.json();
 
-// OTP codes never leave the database in dev (no SMS gateway configured), so
-// read the code back out rather than trying to intercept a message.
-async function otpLogin(phone, referralCode) {
-  await post('/auth/otp/send', { phone, purpose: 'login' });
-  const otp = await prisma.otp.findFirst({
-    where: { phone, consumedAt: null },
-    orderBy: { createdAt: 'desc' },
-  });
-  if (!otp) throw new Error(`No OTP issued for ${phone}`);
-  const body = { phone, code: otp.code, purpose: 'login' };
+// Customers sign up with phone + password (OTP was removed). Registers the
+// phone on first use and signs in with the same password afterwards, so a
+// suite can call this repeatedly for one test customer.
+const CUSTOMER_PASSWORD = 'Test1234!';
+async function customerLogin(phone, referralCode) {
+  const body = { name: 'Smoke Customer', phone, password: CUSTOMER_PASSWORD };
   if (referralCode) body.referralCode = referralCode;
-  return json(await post('/auth/otp/verify', body));
+  const res = await post('/auth/register/customer', body);
+  if (res.status === 201) return json(res);
+  return json(await post('/auth/login', { phone, password: CUSTOMER_PASSWORD }));
 }
 
 async function adminLogin() {
@@ -174,5 +172,5 @@ async function cleanupTestUsers(phones) {
 module.exports = {
   prisma, BASE, TEST_PREFIX,
   createReporter, request, get, post, patch, json,
-  otpLogin, adminLogin, findUncontestedZone, findServiceableZone, cleanupTestUsers,
+  customerLogin, adminLogin, findUncontestedZone, findServiceableZone, cleanupTestUsers,
 };

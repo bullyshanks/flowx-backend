@@ -1,9 +1,8 @@
 # Smoke tests
 
 End-to-end checks against a **running server and a real database**. Nothing is
-mocked — they place real orders, approve real vendors, and read OTP codes back
-out of the `Otp` table (there is no SMS gateway in dev, so that is the only way
-to get a code).
+mocked — they place real orders, approve real vendors, and register test
+customers with phone + password (OTP sign-in was removed in 2026-11).
 
 ```bash
 DISABLE_RATE_LIMIT=true npm start   # in one terminal
